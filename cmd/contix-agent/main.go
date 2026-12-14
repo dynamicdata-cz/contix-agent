@@ -129,7 +129,7 @@ func concentratorCmd(args []string, stdout, stderr io.Writer) int {
 		if i := strings.LastIndex(port, ":"); i >= 0 {
 			port = port[i+1:]
 		}
-		fmt.Fprintf(stdout, "Enrollment token (shown once, %d use(s), valid %s):\n  %s\nZone CA SHA-256 fingerprint (agents pin it):\n  %s\n\nInstall an agent (on the server, with contix-agent and packaging/; use a name or IP agents can reach):\n  sudo sh packaging/install-agent.sh --concentrator https://%s:%s --token %s --ca-fingerprint %s --binary ./contix-agent\n",
+		fmt.Fprintf(stdout, "Enrollment token (shown once, %d use(s), valid %s):\n  %s\nZone CA SHA-256 fingerprint (agents pin it):\n  %s\n\nInstall an agent (on the server, with contix-agent, SHA256SUMS and SHA256SUMS.sig of the release next to it and packaging/; use a name or IP agents can reach):\n  sudo sh packaging/install-agent.sh --concentrator https://%s:%s --token %s --ca-fingerprint %s --binary ./contix-agent\n",
 			*uses, *ttl, tok, concentrator.CAFingerprint(ca), host, port, tok, concentrator.CAFingerprint(ca))
 		return 0
 	case "status":

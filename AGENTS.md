@@ -42,3 +42,9 @@ Dokumentace je **česky**, kód, identifikátory a commit zprávy **anglicky**.
 - Hlavní repozitář je interní GitLab, veřejný `github.com/dynamicdata-cz/contix-agent`
   dostává jen vydání (ADR-178): tag `v<verze>` a `infra/scripts/publish.sh --source <contix-agent> --ref v<verze>`
   z repozitáře CONTIX. Historie se na GitHub nikdy nepushuje.
+- **Podpis a SBOM (CRA)**: `make release` na čistém tagu `vX.Y.Z` sestaví programy, SBOM (CycloneDX,
+  `*.cdx.json`), `SHA256SUMS` a podpis `SHA256SUMS.sig` klíčem vydavatele (`~/.config/contix-release/release.key`,
+  nikdy v repozitáři) a podpis ověří proti `packaging/release.pub`. K vydání na GitHubu patří všechny soubory z `dist/`.
+  Klíč se generuje jednou (`go run ./cmd/contix-release keygen`) a nikdy se nepřepisuje; výměna klíče = nové
+  `packaging/release.pub`, oznámení v CHANGELOG a README.
+- `cmd/contix-release` je nástroj vydání, ne součást dodávaného programu.

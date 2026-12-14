@@ -3,10 +3,15 @@
 Agent a koncentrátor pro sběr stavu serverů do [CONTIXu](https://github.com/dynamicdata-cz/contix) z oddělených zón
 (kancelář, DMZ, OT, izolované sítě). Architektura: CONTIX `docs/01_architecture/agenti-koncentratory.md`, ADR-177.
 
-- **Agent** (Linux amd64/arm64, Windows) jen čte stav hostitele a posílá podepsané zprávy. Nepřijímá příkazy
+- **Agent** (Linux amd64/arm64) jen čte stav hostitele a posílá podepsané zprávy. Nepřijímá příkazy
   a nemá žádný naslouchající port.
 - **Koncentrátor** (stejný program, role `concentrator`) běží jeden na zónu: registrace agentů, mTLS, fronta
   na disku, filtry, předání odchozím spojením do CONTIXu nebo nadřazeného koncentrátoru.
+
+## Windows
+
+Agent pro Windows je v přípravě (CONTIX ADR-182, fáze B) a zatím se nevydává. Kód se pro Windows přeloží, ale sběr
+je jen pro Linux. Do té doby pokrývá Windows servery Wazuh SCA a konektory CONTIXu.
 
 ## Stav
 
@@ -16,7 +21,9 @@ Fáze 1: protokol v1 (podpisy RFC 8785 + Ed25519) a **koncentrátor**. Fáze 2: 
 
 1. V CONTIXu: **Administrace → Konektory → Koncentrátory a agenti** → vytvořte koncentrátor (název, zóna)
    a zkopírujte **registrační kód** (zobrazí se jednou, platí 24 h).
-2. Na serveru zóny (Ubuntu / Debian se systemd) zkopírujte program `contix-agent` a složku `packaging/` a spusťte:
+2. Na serveru zóny (Ubuntu / Debian se systemd) zkopírujte program z vydání (`contix-agent-linux-amd64` nebo `-arm64`,
+   můžete ho přejmenovat na `contix-agent`), vedle něj `SHA256SUMS` a `SHA256SUMS.sig` ze stejného vydání
+   a složku `packaging/` a spusťte:
 
    ```sh
    sudo sh packaging/install-concentrator.sh --url https://contix.firma.cz --code ctxr_… --binary ./contix-agent
@@ -43,18 +50,28 @@ logy: `journalctl -u contix-concentrator -f`.
 ## Sestavení
 
 ```sh
-make build   # bin/contix-agent
+make build    # bin/contix-agent
 make test
-make dist    # Linux amd64/arm64, Windows amd64
+make dist     # Linux amd64/arm64, SBOM (CycloneDX) a SHA256SUMS do dist/
+make release  # na tagu vX.Y.Z: dist + podpis klíčem vydavatele + ověření
 ```
 
 Sestavení je reprodukovatelné (`CGO_ENABLED=0`, `-trimpath`, bez build ID).
+
+## Ověření vydání
+
+Každé vydání (od 0.4.0) má SBOM ke každému programu a `SHA256SUMS` podepsané klíčem vydavatele DynamicData (Ed25519).
+Instalační skripty podpis a SHA-256 programu ověří před prvním spuštěním programu a jinak instalaci odmítnou
+(potřebují OpenSSL 3). Vlastní sestavení bez podpisu (laboratoř) nainstalujete s parametrem `--no-verify`.
+
+Veřejný klíč: `packaging/release.pub`, otisk `SHA256:5528f59994eb3aea1cbac40c8bb96d15b092f3443f4dd636dd9d35c460fe22cc`. Ruční ověření a doba podpory: [SECURITY.md](SECURITY.md).
 
 ## Instalace agenta (Linux, systemd)
 
 1. Na koncentrátoru vytvořte token (vypíše i hotový instalační příkaz s otiskem CA zóny):
    `sudo -u contix-agent contix-agent concentrator token --state-dir /var/lib/contix-agent/concentrator --uses 10`
-2. Na serveru zkopírujte `contix-agent` a `packaging/` a spusťte (adresu koncentrátoru zadejte jménem nebo IP,
+2. Na server zkopírujte program z vydání (jako u koncentrátoru i s `SHA256SUMS` a `SHA256SUMS.sig`) a `packaging/`
+   a spusťte (adresu koncentrátoru zadejte jménem nebo IP,
    které jsou v jeho certifikátu – jméno serveru a jeho IP adresy, případně `--server-name` při registraci):
 
    ```sh

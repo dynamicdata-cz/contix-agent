@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instalace agenta CONTIX jako služby systemd (Linux se systemd).
 #
-#   sudo sh install-agent.sh --concentrator https://konc.firma.cz:8443 --token ctxe_… --ca-fingerprint <sha256> [--binary ./contix-agent]
+#   sudo sh install-agent.sh --concentrator https://konc.firma.cz:8443 --token ctxe_… --ca-fingerprint <sha256> [--binary ./contix-agent] [--no-verify]
 #
 # Token a otisk CA vypíše na koncentrátoru: sudo -u contix-agent contix-agent concentrator token --state-dir /var/lib/contix-agent/concentrator
 # Opakované spuštění = aktualizace programu a služby (přihlášení agenta se nemění).
@@ -16,6 +16,7 @@ while [ $# -gt 0 ]; do
     --token) TOKEN="$2"; shift ;;
     --ca-fingerprint) FP="$2"; shift ;;
     --binary) BIN="$2"; shift ;;
+    --no-verify) NO_VERIFY=1 ;;
     -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) echo "neznámý parametr: $1" >&2; exit 2 ;;
   esac
@@ -27,6 +28,9 @@ die() { echo "✖ $*" >&2; exit 1; }
 command -v systemctl >/dev/null || die "chybí systemd"
 [ -n "$BIN" ] || BIN="$DIR/contix-agent"
 [ -x "$BIN" ] || die "program $BIN nenalezen (parametr --binary)"
+# podpis vydání ověřit dřív, než se program poprvé spustí
+. "$DIR/verify-release.sh"
+verify_release "$BIN"
 "$BIN" version >/dev/null || die "$BIN nejde spustit (jiná architektura?)"
 [ -s /etc/machine-id ] || die "chybí /etc/machine-id (stálá identita serveru)"
 

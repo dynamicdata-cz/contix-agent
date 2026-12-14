@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instalace koncentrátoru CONTIX jako služby systemd (Ubuntu / Debian a další se systemd).
 #
-#   sudo sh install-concentrator.sh --url https://contix.firma.cz --code ctxr_… [--server-name konc.firma.cz] [--binary ./contix-agent]
+#   sudo sh install-concentrator.sh --url https://contix.firma.cz --code ctxr_… [--server-name konc.firma.cz] [--binary ./contix-agent] [--no-verify]
 #
 # Vytvoří uživatele contix-agent, nainstaluje program do /usr/local/bin, službu contix-concentrator,
 # zaregistruje koncentrátor v CONTIXu (kód je jednorázový) a službu spustí. Opakované spuštění = aktualizace
@@ -17,6 +17,7 @@ while [ $# -gt 0 ]; do
     --code) CODE="$2"; shift ;;
     --server-name) NAMES="$2"; shift ;;
     --binary) BIN="$2"; shift ;;
+    --no-verify) NO_VERIFY=1 ;;
     -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "neznámý parametr: $1" >&2; exit 2 ;;
   esac
@@ -28,6 +29,9 @@ die() { echo "✖ $*" >&2; exit 1; }
 command -v systemctl >/dev/null || die "chybí systemd"
 [ -n "$BIN" ] || BIN="$DIR/contix-agent"
 [ -x "$BIN" ] || die "program $BIN nenalezen (parametr --binary)"
+# podpis vydání ověřit dřív, než se program poprvé spustí
+. "$DIR/verify-release.sh"
+verify_release "$BIN"
 "$BIN" version >/dev/null || die "$BIN nejde spustit (jiná architektura?)"
 
 if ! id contix-agent >/dev/null 2>&1; then

@@ -1,5 +1,16 @@
 # Změny
 
+## 0.4.0
+
+- Vydání neobsahuje sestavení pro Windows – sběr pro Windows zatím není (README, CONTIX ADR-182 fáze B).
+- **Podepsaná vydání (CRA)**: nástroj vydání `cmd/contix-release` – klíč vydavatele (Ed25519), SBOM ve formátu
+  CycloneDX 1.5 ke každému programu, `SHA256SUMS` a jeho podpis `SHA256SUMS.sig`; `make release` na tagu.
+  Podpis jde ověřit i samotným OpenSSL 3.
+- **Instalační skripty ověřují podpis** a SHA-256 programu dřív, než program spustí; s neplatným nebo chybějícím
+  podpisem instalaci odmítnou. Vlastní sestavení: `--no-verify`.
+- `SECURITY.md`: doba podpory (bezpečnostní opravy 5 let od vydání verze), postup ověření vydání. Opraveno tvrzení
+  o automatických aktualizacích – agent ani koncentrátor se samy neaktualizují.
+
 ## 0.3.0
 
 - **Kontejnery**: Docker i Podman přes lokální soket enginu (jen čtení, metoda GET) – kontejnery s bezpečnostním nastavením
