@@ -17,6 +17,7 @@ import (
 	"github.com/dynamicdata-cz/contix-agent/internal/agent"
 	"github.com/dynamicdata-cz/contix-agent/internal/concentrator"
 	"github.com/dynamicdata-cz/contix-agent/internal/spool"
+	"github.com/dynamicdata-cz/contix-agent/internal/winsvc"
 )
 
 // version is set at build time via -ldflags "-X main.version=…".
@@ -53,6 +54,7 @@ func usage(w io.Writer) {
   contix-agent concentrator status
   contix-agent agent enroll --concentrator https://konc.example:8443 --token ctxe_… --ca-fingerprint <sha256> [--force]
   contix-agent agent run
+  contix-agent agent service        (Windows: started by the service control manager)
   contix-agent agent status
   contix-agent agent collect        (prints what the agent would send, sends nothing)
   contix-agent version
@@ -129,8 +131,8 @@ func concentratorCmd(args []string, stdout, stderr io.Writer) int {
 		if i := strings.LastIndex(port, ":"); i >= 0 {
 			port = port[i+1:]
 		}
-		fmt.Fprintf(stdout, "Enrollment token (shown once, %d use(s), valid %s):\n  %s\nZone CA SHA-256 fingerprint (agents pin it):\n  %s\n\nInstall an agent (on the server, with contix-agent, SHA256SUMS and SHA256SUMS.sig of the release next to it and packaging/; use a name or IP agents can reach):\n  sudo sh packaging/install-agent.sh --concentrator https://%s:%s --token %s --ca-fingerprint %s --binary ./contix-agent\n",
-			*uses, *ttl, tok, concentrator.CAFingerprint(ca), host, port, tok, concentrator.CAFingerprint(ca))
+		fmt.Fprintf(stdout, "Enrollment token (shown once, %d use(s), valid %s):\n  %s\nZone CA SHA-256 fingerprint (agents pin it):\n  %s\n\nInstall an agent (on the server, with contix-agent, SHA256SUMS and SHA256SUMS.sig of the release next to it and packaging/; use a name or IP agents can reach):\n  sudo sh packaging/install-agent.sh --concentrator https://%s:%s --token %s --ca-fingerprint %s --binary ./contix-agent\nWindows (PowerShell as administrator, contix-agent-windows-amd64.exe next to packaging\\):\n  powershell -ExecutionPolicy Bypass -File packaging\\install-agent.ps1 -Concentrator https://%s:%s -Token %s -CaFingerprint %s\n",
+			*uses, *ttl, tok, concentrator.CAFingerprint(ca), host, port, tok, concentrator.CAFingerprint(ca), host, port, tok, concentrator.CAFingerprint(ca))
 		return 0
 	case "status":
 		st, _, err := concentrator.LoadState(p)
@@ -199,11 +201,24 @@ func agentCmd(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(stdout, "Enrolled: agent %s (%s in CONTIX) via %s\nStart the service: systemctl enable --now contix-agent\n", st.AgentID, st.Status, st.Concentrator)
+		fmt.Fprintf(stdout, "Enrolled: agent %s (%s in CONTIX) via %s\nStart the service: %s\n", st.AgentID, st.Status, st.Concentrator, agent.ServiceHint)
 		return 0
 	case "run":
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 		if err := agent.Run(ctx, p, version, log); err != nil {
+			return fail(err)
+		}
+		return 0
+	case "service":
+		// started by the Windows service control manager (install-agent.ps1); logs go to <state-dir>\agent.log
+		lf, err := agent.OpenServiceLog(p)
+		if err != nil {
+			return fail(err)
+		}
+		defer lf.Close()
+		log := slog.New(slog.NewTextHandler(lf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		if err := winsvc.Run("contix-agent", func(ctx context.Context) error { return agent.Run(ctx, p, version, log) }); err != nil {
+			log.Error("service stopped", "err", err)
 			return fail(err)
 		}
 		return 0

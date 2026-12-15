@@ -34,6 +34,8 @@ type Collector struct {
 	EngineGet func(ctx context.Context, path string) ([]byte, error)
 	// Now replaces the clock (tests); nil = time.Now.
 	Now func() time.Time
+	// Win reads Windows state (system APIs and registry); non-nil = the host is Windows and no program is ever run.
+	Win WinSource
 
 	sysCache *SystemState
 	sysAt    time.Time
@@ -46,8 +48,8 @@ func (c *Collector) now() time.Time {
 	return time.Now()
 }
 
-// NewCollector returns a collector for the running host.
-func NewCollector() *Collector { return &Collector{Exec: runProgram} }
+// NewCollector returns a collector for the running host (platform.go / win_windows.go).
+func NewCollector() *Collector { return newPlatformCollector() }
 
 // runProgram executes a program with a fixed argument list, C locale and a time limit.
 func runProgram(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -86,6 +88,9 @@ func (c *Collector) run(ctx context.Context, name string, args ...string) ([]byt
 
 // Collect gathers the host info and the requested modules.
 func (c *Collector) Collect(ctx context.Context, modules []string) *Snapshot {
+	if c.Win != nil {
+		return c.collectWindows(ctx, modules)
+	}
 	s := &Snapshot{Host: c.host(), Modules: map[string]map[string]json.RawMessage{}, Errors: map[string]string{}}
 	for _, m := range modules {
 		var err error
@@ -137,6 +142,14 @@ func (c *Collector) Collect(ctx context.Context, modules []string) *Snapshot {
 func firstLine(b []byte) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
 	return strings.TrimSpace(line)
+}
+
+// HostInfo identifies the running host (Linux: machine-id, Windows: MachineGuid).
+func (c *Collector) HostInfo() HostInfo {
+	if c.Win != nil {
+		return winHost(c.Win)
+	}
+	return c.host()
 }
 
 func (c *Collector) host() HostInfo {

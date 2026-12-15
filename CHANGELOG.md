@@ -1,5 +1,23 @@
 # Změny
 
+## 0.5.0
+
+- **Agent pro Windows** (Windows Server 2016+, Windows 10/11, amd64; CONTIX ADR-182 fáze B): stejný program
+  a protokol, sběr jen přes API Windows a registr (bez PowerShellu a jiných programů) – účty a správci, služby,
+  naslouchající porty, software, firewall, plánované úlohy, klíče OpenSSH, čekající restart a automatické aktualizace
+  a fakta pro hardening (SMB, LSA, NTLM, RDP, UAC, hesla a uzamčení účtů, Defender, auditní politika, log, autorun,
+  LLMNR, Secure Boot). Služba Windows (`agent service`), log `agent.log` ve složce stavu.
+- `packaging/install-agent.ps1`: instalace a aktualizace na Windows – ověření SHA-256 programu, práva složky stavu,
+  přihlášení agenta, služba s automatickým restartem.
+- Vydání obsahuje `contix-agent-windows-amd64.exe` a jeho SBOM.
+- Verze programu se zobrazuje bez „v“ (`0.5.0`), jako u starších vydání.
+- Windows po ověření na řadiči domény: sokety UDP v dynamickém rozsahu (49152+, např. tisíce soketů serveru DNS)
+  se neposílají; na řadiči domény se z účtů posílají jen vestavěné a správcovské (doménové účty patří konektoru AD)
+  a fakt `os.role` (workstation / server / domain_controller).
+- Identita hostitele na Windows při přihlášení: `MachineGuid` z registru (místo `/etc/machine-id`).
+- README: vyhodnocení dělá CONTIX podle vlastního katalogu kontrol s vazbou na ANSSI BP-028 a DISA STIG
+  (CONTIX ADR-279, ADR-280), ne podle CIS Benchmark.
+
 ## 0.4.0
 
 - Vydání neobsahuje sestavení pro Windows – sběr pro Windows zatím není (README, CONTIX ADR-182 fáze B).

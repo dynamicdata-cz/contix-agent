@@ -29,8 +29,7 @@ import (
 	"github.com/dynamicdata-cz/contix-agent/internal/identity"
 )
 
-// DefaultStateDir holds the agent's keys, certificates, last state and outbox.
-const DefaultStateDir = "/var/lib/contix-agent-host"
+// DefaultStateDir (platform_other.go, win_windows.go) holds the agent's keys, certificates, last state and outbox.
 
 // Paths of files inside the agent state directory.
 type Paths struct{ Dir string }
@@ -146,9 +145,9 @@ func Enroll(ctx context.Context, p Paths, c *Collector, o EnrollOptions) (*State
 	if err := os.MkdirAll(p.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	host := c.host()
+	host := c.HostInfo()
 	if host.HostID == "" {
-		return nil, errors.New("agent: no stable host identity (/etc/machine-id)")
+		return nil, errors.New("agent: no stable host identity (/etc/machine-id, Windows MachineGuid)")
 	}
 	signKey, err := identity.GenerateSigningKey()
 	if err != nil {

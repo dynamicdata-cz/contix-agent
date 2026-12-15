@@ -3,15 +3,37 @@
 Agent a koncentrátor pro sběr stavu serverů do [CONTIXu](https://github.com/dynamicdata-cz/contix) z oddělených zón
 (kancelář, DMZ, OT, izolované sítě). Architektura: CONTIX `docs/01_architecture/agenti-koncentratory.md`, ADR-177.
 
-- **Agent** (Linux amd64/arm64) jen čte stav hostitele a posílá podepsané zprávy. Nepřijímá příkazy
+- **Agent** (Linux amd64/arm64, Windows amd64) jen čte stav hostitele a posílá podepsané zprávy. Nepřijímá příkazy
   a nemá žádný naslouchající port.
 - **Koncentrátor** (stejný program, role `concentrator`) běží jeden na zónu: registrace agentů, mTLS, fronta
   na disku, filtry, předání odchozím spojením do CONTIXu nebo nadřazeného koncentrátoru.
 
 ## Windows
 
-Agent pro Windows je v přípravě (CONTIX ADR-182, fáze B) a zatím se nevydává. Kód se pro Windows přeloží, ale sběr
-je jen pro Linux. Do té doby pokrývá Windows servery Wazuh SCA a konektory CONTIXu.
+Agent pro Windows (Windows Server 2016+, Windows 10/11, amd64; CONTIX ADR-182 fáze B) je stejný program a protokol.
+Stav čte jen přes API Windows a registr – nespouští PowerShell ani jiné programy:
+
+- účty (bez hesel) a členství v Administrators, služby, naslouchající porty s procesem, nainstalovaný software,
+  profily firewallu (pravidla jen jako počet a otisk), plánované úlohy (program bez argumentů), klíče OpenSSH;
+- fakta pro hardening: SMBv1 a podepisování SMB, ochrana LSA, WDigest, LM hash a úroveň NTLM, RDP a NLA, UAC,
+  politika hesel a uzamčení účtů, Guest a vestavěný Administrator, Defender (vypnutí, stáří signatur, jen počet
+  výjimek), auditní politika, velikost bezpečnostního logu, autorun, LLMNR, Secure Boot, čekající restart
+  a automatické aktualizace. Vyhodnocuje CONTIX (vlastní katalog kontrol s vazbou na DISA STIG a vyhlášku 409/410).
+
+Zatím se nečte stav BitLockeru a seznam čekajících aktualizací (potřebují WMI / Windows Update Agent – další verze).
+Kontejnery a `sshd -T` na Windows nejsou (prázdné moduly). Koncentrátor běží jen na Linuxu.
+
+Instalace (PowerShell jako správce; k programu `contix-agent-windows-amd64.exe` patří `SHA256SUMS`, `SHA256SUMS.sig`
+a složka `packaging\` ze stejného vydání):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\install-agent.ps1 -Concentrator https://konc.firma.cz:8443 -Token ctxe_… -CaFingerprint <sha256>
+```
+
+Skript ověří SHA-256 programu proti `SHA256SUMS`, nainstaluje program do `C:\Program Files\CONTIX Agent`, stav
+do `C:\ProgramData\contix-agent` (práva jen SYSTEM a Administrators), přihlásí agenta a spustí službu `contix-agent`
+(LocalSystem, automatický start, restart po pádu). Log: `C:\ProgramData\contix-agent\agent.log`.
+Podpis `SHA256SUMS.sig` (Ed25519) Windows bez doplňků neověří – ověřte ho na počítači s OpenSSL 3 (SECURITY.md).
 
 ## Stav
 
@@ -98,7 +120,7 @@ Co agent čte (jen čtení, `sudo contix-agent agent collect` ukáže přesně t
 | SSH server (0.3) | `sshd -T` (vybraná nastavení vč. šifer, MAC a výměny klíčů) | cesty a obsah klíčů hostitele |
 | hardening (0.3) | `/proc/sys` (sysctl), `/proc/1/mountinfo`, práva citlivých souborů, AppArmor / SELinux, `login.defs`, pwquality, PAM, sudoers, modprobe, coredump, journald, rsyslog, pravidla auditd, heslo GRUBu | obsah souborů, hashe hesel, heslo GRUBu – posílají se jen hodnoty nastavení, práva a jména (např. účty bez hesla, pravidla sudo bez hesla) |
 
-Agent posílá jen zjištěné hodnoty; jejich vyhodnocení (CIS Benchmark, doporučení NÚKIB) a vysvětlení dělá CONTIX,
+Agent posílá jen zjištěné hodnoty; jejich vyhodnocení (vlastní katalog kontrol CONTIX s vazbou na ANSSI BP-028, DISA STIG a vyhlášku 409/410) a vysvětlení dělá CONTIX,
 takže se kontroly dají zpřesnit bez nové verze agenta.
 
 Úplný snímek při startu a denně, kontrola změn každých 5 minut (posílají se jen rozdíly), stav každých 15 minut.

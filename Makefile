@@ -1,6 +1,6 @@
 # Reprodukovatelné sestavení (CRA): bez CGO, bez cest a build ID, verze z gitu.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -buildid= -X main.version=$(VERSION)
+LDFLAGS := -s -w -buildid= -X main.version=$(VERSION:v%=%)
 GOFLAGS := -trimpath
 export CGO_ENABLED := 0
 
@@ -20,12 +20,13 @@ test:
 vet:
 	go vet ./...
 
-# programy, SBOM (CycloneDX) ke každému a SHA256SUMS
+# programy (Linux amd64/arm64, Windows amd64), SBOM (CycloneDX) ke každému a SHA256SUMS
 dist:
 	rm -rf dist
 	GOOS=linux   GOARCH=amd64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o dist/contix-agent-linux-amd64 ./cmd/contix-agent
 	GOOS=linux   GOARCH=arm64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o dist/contix-agent-linux-arm64 ./cmd/contix-agent
-	$(RELEASE) sbom --version $(VERSION) $(if $(COMMIT_TIME),--timestamp $(COMMIT_TIME)) dist/contix-agent-linux-amd64 dist/contix-agent-linux-arm64
+	GOOS=windows GOARCH=amd64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o dist/contix-agent-windows-amd64.exe ./cmd/contix-agent
+	$(RELEASE) sbom --version $(VERSION) $(if $(COMMIT_TIME),--timestamp $(COMMIT_TIME)) dist/contix-agent-linux-amd64 dist/contix-agent-linux-arm64 dist/contix-agent-windows-amd64.exe
 	$(RELEASE) sums dist
 
 # podpis SHA256SUMS klíčem vydavatele – jen čistý stav na tagu vX.Y.Z

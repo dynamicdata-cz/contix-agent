@@ -15,7 +15,9 @@ Dokumentace je **česky**, kód, identifikátory a commit zprávy **anglicky**.
 - `internal/protocol` – obálka, druhy zpráv, kanonický JSON, podpis Ed25519.
 - `internal/identity` – klíče (TLS + podpisový), registrace, pinning klíče instalace.
 - `internal/concentrator` – mTLS server, fronta, filtry, předávání, export `.ctxb`.
-- `internal/agent` – moduly sběru.
+- `internal/agent` – moduly sběru; Windows: `win.go` (mapování, testovatelné kdekoli) a `win_windows.go`
+  (jen čtecí volání API a registru, žádné spouštění programů).
+- `internal/winsvc` – služba Windows (dispatcher služby jen se standardní knihovnou).
 - `internal/config` – podepsaný balíček konfigurace.
 - `schema/` – JSON Schema protokolu exportované z CONTIXu (ručně neupravovat), `testdata/` – vzorové zprávy.
 
