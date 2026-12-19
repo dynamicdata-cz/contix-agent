@@ -65,6 +65,7 @@ func (f *fakeWin) RegSubkeys(key string) ([]string, error) {
 func (f *fakeWin) Hostname() string                    { return "WIN-SRV01" }
 func (f *fakeWin) UptimeSeconds() int64                { return 7200 }
 func (f *fakeWin) IPs() []string                       { return []string{"192.0.2.10"} }
+func (f *fakeWin) MACs() []string                      { return []string{"00:15:5d:01:02:03"} }
 func (f *fakeWin) Users() ([]WinUser, error)           { return f.users, nil }
 func (f *fakeWin) PasswordPolicy() (*WinPolicy, error) { return f.policy, nil }
 func (f *fakeWin) Services() ([]WinService, error)     { return f.services, nil }

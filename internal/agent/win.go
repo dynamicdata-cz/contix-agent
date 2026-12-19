@@ -37,6 +37,7 @@ type WinSource interface {
 	Hostname() string
 	UptimeSeconds() int64
 	IPs() []string
+	MACs() []string
 	Users() ([]WinUser, error)
 	PasswordPolicy() (*WinPolicy, error)
 	Services() ([]WinService, error)
@@ -201,7 +202,7 @@ func winOSName(product, display string, build int) string {
 }
 
 func winHost(w WinSource) HostInfo {
-	h := HostInfo{Hostname: w.Hostname(), Uptime: w.UptimeSeconds(), IPs: w.IPs()}
+	h := HostInfo{Hostname: w.Hostname(), Uptime: w.UptimeSeconds(), IPs: w.IPs(), MACs: w.MACs()}
 	if g, ok := w.RegValue(`SOFTWARE\Microsoft\Cryptography`, "MachineGuid"); ok {
 		h.HostID = strings.ToLower(strings.Trim(g, "{}"))
 	}

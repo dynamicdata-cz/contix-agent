@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -229,5 +230,27 @@ func TestParseAuthorizedKeyRejects(t *testing.T) {
 		if _, ok := ParseAuthorizedKey(l); ok {
 			t.Errorf("accepted %q", l)
 		}
+	}
+}
+
+func TestPhysicalMACs(t *testing.T) {
+	hw := func(s string) net.HardwareAddr { m, _ := net.ParseMAC(s); return m }
+	ifs := []net.Interface{
+		{Name: "lo", Flags: net.FlagLoopback, HardwareAddr: hw("00:00:00:00:00:00")},
+		{Name: "enp1s0", HardwareAddr: hw("52:54:00:75:6E:DB")},
+		{Name: "docker0", HardwareAddr: hw("12:2d:f4:c0:ac:1a")},
+		{Name: "veth806ac0f", HardwareAddr: hw("fe:c3:10:82:44:54")},
+		{Name: "eno1", HardwareAddr: hw("ec:8e:b5:7a:77:fe")},
+		{Name: "wg0"},
+	}
+	phys := map[string]bool{"enp1s0": true, "eno1": true}
+	got := physicalMACs(ifs, func(n string) bool { return phys[n] })
+	want := []string{"52:54:00:75:6e:db", "ec:8e:b5:7a:77:fe"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("physicalMACs = %v, want %v", got, want)
+	}
+	// bez filtru (Windows): všechna rozhraní s adresou, bez loopbacku a nul, bez duplicit
+	if n := len(physicalMACs(append(ifs, ifs[1]), nil)); n != 4 {
+		t.Fatalf("without filter: %d addresses, want 4", n)
 	}
 }

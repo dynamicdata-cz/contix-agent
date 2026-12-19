@@ -106,7 +106,7 @@ Co agent čte (jen čtení, `sudo contix-agent agent collect` ukáže přesně t
 
 | Modul | Zdroj | Co se nikdy neposílá |
 |---|---|---|
-| systém | `/etc/os-release`, `/etc/machine-id`, `/proc` | – |
+| systém | `/etc/os-release`, `/etc/machine-id`, `/proc`, MAC adresy fyzických síťových rozhraní (`/sys/class/net`, od 0.6.0) | – |
 | porty | `/proc/net/*`, vlastník soketu z `/proc/<pid>/fd` | data spojení |
 | služby | `systemctl list-units`, `list-unit-files` | – |
 | balíčky | `/var/lib/dpkg/status`, `rpm -qa` | – |

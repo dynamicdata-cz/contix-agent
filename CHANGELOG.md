@@ -1,5 +1,13 @@
 # Změny
 
+## 0.6.0
+
+- **MAC adresy fyzických síťových rozhraní** v údajích o hostiteli (`host.macs`): na Linuxu rozhraní se zařízením
+  v `/sys/class/net` (síťová karta, i virtio ve VM) – bez bridgů, veth, tunelů a sítí Dockeru; na Windows zapnutá
+  rozhraní s hardwarovou adresou. CONTIX podle nich páruje server se stejným zařízením z jiných zdrojů (Wazuh, sken sítě).
+- Výpis `concentrator token`: instalační příkaz používá název programu z vydání (`--binary ./contix-agent-linux-amd64`,
+  u ARM `-arm64`; Windows `-Binary .\contix-agent-windows-amd64.exe`).
+
 ## 0.5.0
 
 - **Agent pro Windows** (Windows Server 2016+, Windows 10/11, amd64; CONTIX ADR-182 fáze B): stejný program

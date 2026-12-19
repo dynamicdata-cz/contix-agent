@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -190,8 +191,34 @@ func (c *Collector) host() HostInfo {
 				h.IPs = append(h.IPs, ipn.IP.String())
 			}
 		}
+		ifs, _ := net.Interfaces()
+		h.MACs = physicalMACs(ifs, func(name string) bool {
+			_, err := os.Stat(filepath.Join("/sys/class/net", name, "device"))
+			return err == nil
+		})
 	}
 	return h
+}
+
+// physicalMACs returns the hardware addresses of physical interfaces: not loopback, a 6-byte address and
+// isPhysical(name) – on Linux the interface has a device in sysfs (a NIC, also virtio in a VM), which leaves out
+// bridges, veth pairs, bonds' virtual members, tunnels and Docker networks. Sorted, without duplicates.
+func physicalMACs(ifs []net.Interface, isPhysical func(string) bool) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 || len(i.HardwareAddr) != 6 || (isPhysical != nil && !isPhysical(i.Name)) {
+			continue
+		}
+		m := strings.ToLower(i.HardwareAddr.String())
+		if m == "00:00:00:00:00:00" || seen[m] {
+			continue
+		}
+		seen[m] = true
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
 }
 
 /* ---------------- ports ---------------- */

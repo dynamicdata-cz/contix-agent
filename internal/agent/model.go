@@ -38,7 +38,10 @@ type HostInfo struct {
 	OS       string   `json:"os"`
 	Kernel   string   `json:"kernel"`
 	IPs      []string `json:"ips"`
-	Uptime   int64    `json:"uptimeSeconds"`
+	// MACs are hardware addresses of physical network interfaces (no bridges, veth, tunnels), lowercase
+	// aa:bb:cc:dd:ee:ff; CONTIX uses them to pair the server with the same device from other sources (0.6.0).
+	MACs   []string `json:"macs,omitempty"`
+	Uptime int64    `json:"uptimeSeconds"`
 }
 
 // Snapshot is the full collected state: module -> item key -> item (normalized JSON).

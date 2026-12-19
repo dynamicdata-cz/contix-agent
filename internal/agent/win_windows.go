@@ -228,6 +228,19 @@ func (winAPI) IPs() []string {
 	return out
 }
 
+// MACs: interfaces that are up with a 6-byte hardware address (Ethernet, Wi-Fi); the loopback and
+// tunnel pseudo-interfaces have none. Hyper-V virtual switches are kept – CONTIX ignores locally administered addresses.
+func (winAPI) MACs() []string {
+	ifs, _ := net.Interfaces()
+	var up []net.Interface
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp != 0 {
+			up = append(up, i)
+		}
+	}
+	return physicalMACs(up, nil)
+}
+
 func (winAPI) Dir(name string) string {
 	switch name {
 	case "tasks":
