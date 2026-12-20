@@ -51,6 +51,13 @@ if ($svc -and $svc.Status -ne "Stopped") {
   Stop-Service -Name contix-agent -Force
   $svc.WaitForStatus("Stopped", (New-TimeSpan -Seconds 30))
 }
+# služba hlásí Stopped dřív, než proces skončí – počkat na uvolnění programu, jinak Copy-Item selže („being used by another process“)
+$running = Get-Process -Name contix-agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }
+if ($running) {
+  $running | Wait-Process -Timeout 20 -ErrorAction SilentlyContinue
+  Get-Process -Name contix-agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } | Stop-Process -Force
+  Start-Sleep -Seconds 2
+}
 New-Item -ItemType Directory -Force -Path $InstallDir, $StateDir | Out-Null
 Copy-Item -LiteralPath $Binary -Destination $Exe -Force
 # stav agenta (klíče, certifikáty, fronta) jen pro SYSTEM a Administrators, bez dědění

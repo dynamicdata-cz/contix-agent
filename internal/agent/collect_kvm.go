@@ -3,17 +3,25 @@ package agent
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"encoding/xml"
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 /* ---------------- KVM / libvirt (0.7.0, CONTIX ADR-286) ----------------
  * Read-only: only `virsh -r` (read-only libvirt connection) and /proc. The agent never starts, stops or
  * changes a domain. Inventory (module "kvm") holds the stable configuration and is diffed like other modules;
- * the fast-changing capacity metrics are sent in the hello message (KVMMetrics) and never diffed. */
+ * the fast-changing capacity metrics are sent in the hello message (KVMMetrics) and never diffed.
+ * 0.8.0: snapshot list per domain (`virsh -r snapshot-list`), disk image files of directory pools (name, format,
+ * virtual/allocated size, qcow2 backing file – only the image header, never guest data) and the real filesystem
+ * usage of directory pools (statfs – libvirt's pool-info is a cached value from the last pool refresh). */
 
 // ModKVM is the libvirt inventory module (host, domains, storage pools).
 const ModKVM = "kvm"
@@ -74,6 +82,14 @@ type KVMDomain struct {
 	Graphics     []KVMGraphics `json:"graphics"`
 	GuestAgent   bool          `json:"guestAgent"`
 	Security     string        `json:"security"`
+	Snapshots    []KVMSnapshot `json:"snapshots,omitempty"`
+}
+
+// KVMSnapshot is one libvirt snapshot of a domain (name, creation time, domain state when taken).
+type KVMSnapshot struct {
+	Name      string `json:"name"`
+	CreatedAt string `json:"createdAt"`
+	State     string `json:"state"`
 }
 
 // KVMPool is a libvirt storage pool (capacity only; usage is a metric).
@@ -305,6 +321,28 @@ func parsePoolInfo(out string) map[string]string {
 	return r
 }
 
+var snapLineRE = regexp.MustCompile(`^\s*(.+?)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})\s+(\S+)\s*$`)
+
+// parseSnapshotList parses the table of `virsh snapshot-list <domain>` (name, creation time, state).
+func parseSnapshotList(out string) []KVMSnapshot {
+	var r []KVMSnapshot
+	for _, line := range strings.Split(out, "\n") {
+		m := snapLineRE.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		created := ""
+		if t, err := time.Parse("2006-01-02 15:04:05 -0700", m[2]); err == nil {
+			created = t.UTC().Format(time.RFC3339)
+		}
+		r = append(r, KVMSnapshot{Name: trunc(strings.TrimSpace(m[1]), 200), CreatedAt: created, State: trunc(m[3], 20)})
+		if len(r) >= 100 {
+			break
+		}
+	}
+	return r
+}
+
 type poolXML struct {
 	Type   string `xml:"type,attr"`
 	Target struct {
@@ -353,6 +391,9 @@ func (c *Collector) kvmDomains(ctx context.Context) ([]KVMDomain, error) {
 		d.State = "unknown"
 		if st, ok := states[name]; ok {
 			d.State = domStateName(atoi(st["state.state"]))
+		}
+		if o, err := c.virsh(ctx, "snapshot-list", name); err == nil {
+			d.Snapshots = parseSnapshotList(string(o))
 		}
 		doms = append(doms, d)
 	}
@@ -458,11 +499,91 @@ type KVMPoolMetrics struct {
 	AvailableBytes  int64  `json:"availableBytes"`
 }
 
+// KVMVolume is a disk image file in a directory pool: metadata only (never guest data).
+type KVMVolume struct {
+	Pool           string `json:"pool"`
+	Path           string `json:"path"`
+	Format         string `json:"format"` // qcow2, raw, iso
+	VirtualBytes   int64  `json:"virtualBytes"`
+	AllocatedBytes int64  `json:"allocatedBytes"`
+	Backing        string `json:"backing,omitempty"`
+	ModifiedAt     string `json:"modifiedAt"`
+}
+
 // KVMMetrics is one capacity sample of a KVM host.
 type KVMMetrics struct {
 	Host    KVMHostMetrics     `json:"host"`
 	Domains []KVMDomainMetrics `json:"domains"`
 	Pools   []KVMPoolMetrics   `json:"pools"`
+	Volumes []KVMVolume        `json:"volumes"`
+}
+
+const maxVolumes = 1000
+
+// qcow2Header reads the virtual size and backing file name from a qcow2 image header (first bytes of the file).
+func qcow2Header(f io.ReaderAt) (virtual int64, backing string, ok bool) {
+	var h [32]byte
+	if _, err := f.ReadAt(h[:], 0); err != nil {
+		return 0, "", false
+	}
+	if binary.BigEndian.Uint32(h[0:4]) != 0x514649fb { // "QFI\xfb"
+		return 0, "", false
+	}
+	virtual = int64(binary.BigEndian.Uint64(h[24:32]))
+	off, n := binary.BigEndian.Uint64(h[8:16]), binary.BigEndian.Uint32(h[16:20])
+	if off > 0 && n > 0 && n < 1024 {
+		b := make([]byte, n)
+		if _, err := f.ReadAt(b, int64(off)); err == nil {
+			backing = trunc(string(b), 500)
+		}
+	}
+	return virtual, backing, true
+}
+
+// dirPool reports whether a pool keeps its volumes as plain files in its target directory.
+func dirPool(t string) bool { return t == "dir" || t == "fs" || t == "netfs" }
+
+// kvmVolumes lists the image files of directory pools (each target directory once, non-recursive).
+func (c *Collector) kvmVolumes(pools []KVMPool) []KVMVolume {
+	vols := []KVMVolume{}
+	seen := map[string]bool{}
+	for _, p := range pools {
+		if !dirPool(p.Type) || p.Target == "" || seen[p.Target] {
+			continue
+		}
+		seen[p.Target] = true
+		ents, err := os.ReadDir(c.path(p.Target))
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if len(vols) >= maxVolumes {
+				return vols
+			}
+			if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			full := filepath.Join(p.Target, e.Name())
+			fi, err := os.Stat(c.path(full))
+			if err != nil {
+				continue
+			}
+			v := KVMVolume{Pool: p.Name, Path: trunc(full, 500), Format: "raw", VirtualBytes: fi.Size(), AllocatedBytes: fileBlocksBytes(fi), ModifiedAt: fi.ModTime().UTC().Format(time.RFC3339)}
+			if v.AllocatedBytes < 0 {
+				v.AllocatedBytes = fi.Size()
+			}
+			if strings.EqualFold(filepath.Ext(e.Name()), ".iso") {
+				v.Format = "iso"
+			} else if f, err := os.Open(c.path(full)); err == nil {
+				if vs, b, ok := qcow2Header(f); ok {
+					v.Format, v.VirtualBytes, v.Backing = "qcow2", vs, b
+				}
+				f.Close()
+			}
+			vols = append(vols, v)
+		}
+	}
+	return vols
 }
 
 func (c *Collector) procMeminfo() map[string]int64 {
@@ -537,7 +658,15 @@ func (c *Collector) CollectKVMMetrics(ctx context.Context) (*KVMMetrics, error) 
 	pools, infos := c.kvmPools(ctx)
 	for _, p := range pools {
 		i := infos[p.Name]
-		m.Pools = append(m.Pools, KVMPoolMetrics{Name: p.Name, Target: p.Target, CapacityBytes: atoi64(i["Capacity"]), AllocationBytes: atoi64(i["Allocation"]), AvailableBytes: atoi64(i["Available"])})
+		pm := KVMPoolMetrics{Name: p.Name, Target: p.Target, CapacityBytes: atoi64(i["Capacity"]), AllocationBytes: atoi64(i["Allocation"]), AvailableBytes: atoi64(i["Available"])}
+		// a directory pool: the real filesystem usage instead of libvirt's value cached at the last pool refresh
+		if dirPool(p.Type) && p.Target != "" {
+			if tot, av, used, ok := fsUsage(c.path(p.Target)); ok {
+				pm.CapacityBytes, pm.AvailableBytes, pm.AllocationBytes = tot, av, used
+			}
+		}
+		m.Pools = append(m.Pools, pm)
 	}
+	m.Volumes = c.kvmVolumes(pools)
 	return m, nil
 }

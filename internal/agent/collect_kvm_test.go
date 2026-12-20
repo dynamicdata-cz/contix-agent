@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net"
@@ -202,5 +203,96 @@ func TestKVMAbsentIsEmpty(t *testing.T) {
 	}
 	if m, err := c.CollectKVMMetrics(context.Background()); m != nil || err != nil {
 		t.Fatalf("expected no metrics: %v %v", m, err)
+	}
+}
+
+const kvmSnapshotList = ` Name             Creation Time               State
+------------------------------------------------------------
+ before upgrade   2026-11-02 09:15:00 +0100   running
+ clean            2026-12-01 18:00:41 +0100   shutoff
+`
+
+func TestParseSnapshotList(t *testing.T) {
+	s := parseSnapshotList(kvmSnapshotList)
+	if len(s) != 2 || s[0].Name != "before upgrade" || s[0].CreatedAt != "2026-11-02T08:15:00Z" || s[0].State != "running" || s[1].Name != "clean" {
+		t.Fatalf("snapshots: %+v", s)
+	}
+	if len(parseSnapshotList(" Name   Creation Time   State\n-----------\n\n")) != 0 {
+		t.Fatal("empty table")
+	}
+}
+
+// qcow2Fixture is a minimal qcow2 header: magic, version 3, backing file name, virtual size.
+func qcow2Fixture(virtual uint64, backing string) []byte {
+	b := make([]byte, 512)
+	copy(b[0:4], []byte{0x51, 0x46, 0x49, 0xfb})
+	b[7] = 3
+	if backing != "" {
+		binary.BigEndian.PutUint64(b[8:16], 104)
+		binary.BigEndian.PutUint32(b[16:20], uint32(len(backing)))
+		copy(b[104:], backing)
+	}
+	binary.BigEndian.PutUint64(b[24:32], virtual)
+	return b
+}
+
+func TestKVMVolumesSnapshotsAndFsUsage(t *testing.T) {
+	root := kvmRoot(t)
+	img := filepath.Join(root, "var", "lib", "libvirt", "images")
+	if err := os.MkdirAll(img, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.WriteFile(filepath.Join(img, "vm-a.qcow2"), qcow2Fixture(50<<30, "/var/lib/libvirt/images/base.qcow2"), 0o600))
+	must(os.WriteFile(filepath.Join(img, "old-disk.img"), make([]byte, 4096), 0o600))
+	must(os.WriteFile(filepath.Join(img, "ubuntu-24.04.iso"), []byte("iso"), 0o644))
+	must(os.WriteFile(filepath.Join(img, ".lock"), nil, 0o600))
+	must(os.Mkdir(filepath.Join(img, "subdir"), 0o755))
+	base := kvmExec(t)
+	exec := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if strings.Join(args, " ") == "-r -c qemu:///system snapshot-list vm-a" {
+			return []byte(kvmSnapshotList), nil
+		}
+		return base(ctx, name, args...)
+	}
+	c := &Collector{Root: root, Exec: exec}
+
+	s := c.Collect(context.Background(), []string{ModKVM})
+	var a, b KVMDomain
+	must(json.Unmarshal(s.Modules[ModKVM]["vm:007bb643-2590-4997-a66a-4936c56e3226"], &a))
+	must(json.Unmarshal(s.Modules[ModKVM]["vm:11111111-2222-3333-4444-555555555555"], &b))
+	if len(a.Snapshots) != 2 || a.Snapshots[1].CreatedAt != "2026-12-01T17:00:41Z" || len(b.Snapshots) != 0 {
+		t.Fatalf("snapshots: %+v / %+v", a.Snapshots, b.Snapshots)
+	}
+
+	m, err := c.CollectKVMMetrics(context.Background())
+	if err != nil || m == nil {
+		t.Fatalf("metrics: %v", err)
+	}
+	if len(m.Volumes) != 3 {
+		t.Fatalf("volumes: %+v", m.Volumes)
+	}
+	by := map[string]KVMVolume{}
+	for _, v := range m.Volumes {
+		by[filepath.Base(v.Path)] = v
+	}
+	q := by["vm-a.qcow2"]
+	if q.Format != "qcow2" || q.VirtualBytes != 50<<30 || q.Backing != "/var/lib/libvirt/images/base.qcow2" || q.Path != "/var/lib/libvirt/images/vm-a.qcow2" || q.Pool != "default" {
+		t.Fatalf("qcow2: %+v", q)
+	}
+	if r := by["old-disk.img"]; r.Format != "raw" || r.VirtualBytes != 4096 || r.ModifiedAt == "" {
+		t.Fatalf("raw: %+v", r)
+	}
+	if by["ubuntu-24.04.iso"].Format != "iso" {
+		t.Fatalf("iso: %+v", by["ubuntu-24.04.iso"])
+	}
+	// the pool directory exists: real filesystem usage replaces libvirt's cached pool-info
+	if p := m.Pools[0]; p.CapacityBytes <= 0 || p.CapacityBytes == 981758361600 || p.AvailableBytes > p.CapacityBytes {
+		t.Fatalf("pool usage: %+v", p)
 	}
 }

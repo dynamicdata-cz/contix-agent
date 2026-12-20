@@ -1,5 +1,18 @@
 # Změny
 
+## 0.8.0
+
+- **KVM – snapshoty a obrazy disků** (CONTIX v1.211): u každého VM seznam snapshotů (`virsh -r snapshot-list`:
+  název, čas vytvoření, stav VM). U poolů typu adresář (`dir`, `fs`, `netfs`) seznam souborů obrazů v cílovém adresáři
+  (bez podadresářů): cesta, formát (qcow2, raw, iso), virtuální a skutečně obsazená velikost, čas změny a u qcow2
+  základní obraz (backing file) – čte se jen hlavička obrazu, nikdy data hosta. Posílá se ve zprávě hello (nejvýš 1000 obrazů).
+  CONTIX z toho pozná disky nepřipojené k žádnému VM, ISO obrazy a tenké disky, které mohou přerůst úložiště.
+- **Skutečné obsazení poolů typu adresář:** místo hodnot z `pool-info` (libvirt je obnoví až při `pool-refresh`, který
+  spojení jen pro čtení nesmí) agent čte obsazení souborového systému (`statfs`). Trend a odhad zaplnění úložiště
+  v CONTIXu tak odpovídají skutečnosti.
+- `packaging/install-agent.ps1`: při aktualizaci počká na skončení procesu staré verze (služba hlásí „Stopped“ dřív,
+  než proces uvolní program, a kopírování pak selhalo s „being used by another process“).
+
 ## 0.7.0
 
 - **KVM / libvirt** (CONTIX ADR-286, modul Virtualizace a kapacita): na hostiteli s libvirtem agent čte přes
