@@ -25,7 +25,7 @@ const (
 	ModSystem     = "system"
 	ModSSHD       = "sshd"
 	ModHardening  = "hardening"
-	// 0.7.0: KVM/libvirt inventory (ModKVM, collect_kvm.go); 0.8.0: snapshots, pool image files, statfs
+	// 0.7.0: KVM/libvirt inventory (ModKVM, collect_kvm.go); 0.8.0: snapshots, pool image files, statfs; 0.9.0: checkpoints, libvirt hardening facts
 )
 
 // AllModules is the default set collected by the agent.

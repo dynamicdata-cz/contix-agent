@@ -1,5 +1,17 @@
 # Změny
 
+## 0.9.0
+
+- **Pokrytí VM zálohami** (CONTIX v1.213): u každého VM seznam checkpointů libvirtu (`virsh -r checkpoint-list`:
+  název, čas vytvoření, nejvýš 30 nejnovějších). virtnbdbackup vytváří checkpoint při každé plné i přírůstkové
+  záloze, CONTIX z nich pozná poslední zálohu VM.
+- **Hardening KVM:** na hostiteli s `/etc/libvirt` fakta z `qemu.conf` (bezpečnostní ovladač, uživatel QEMU,
+  kde naslouchají konzole VNC/SPICE, TLS pro VNC) a z `libvirtd.conf` / `virtproxyd.conf` (vzdálený přístup TCP/TLS
+  a jeho ověřování, práva soketů), zapnutá aktivace soketů TCP/TLS v systemd, práva adresáře
+  `/var/lib/libvirt/images` a počet obrazů čitelných pro všechny, členové skupiny `libvirt`. Jen hodnoty nastavení,
+  žádná hesla ani klíče.
+- U obrazů disků v poolech i práva souboru (`mode`).
+
 ## 0.8.0
 
 - **KVM – snapshoty a obrazy disků** (CONTIX v1.211): u každého VM seznam snapshotů (`virsh -r snapshot-list`:

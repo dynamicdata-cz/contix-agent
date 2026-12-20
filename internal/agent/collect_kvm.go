@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,7 +22,9 @@ import (
  * the fast-changing capacity metrics are sent in the hello message (KVMMetrics) and never diffed.
  * 0.8.0: snapshot list per domain (`virsh -r snapshot-list`), disk image files of directory pools (name, format,
  * virtual/allocated size, qcow2 backing file – only the image header, never guest data) and the real filesystem
- * usage of directory pools (statfs – libvirt's pool-info is a cached value from the last pool refresh). */
+ * usage of directory pools (statfs – libvirt's pool-info is a cached value from the last pool refresh).
+ * 0.9.0: checkpoints per domain (`virsh -r checkpoint-list` – virtnbdbackup creates one per backup, CONTIX derives
+ * the last backup from them), file mode of disk images; libvirt configuration facts are in the hardening module. */
 
 // ModKVM is the libvirt inventory module (host, domains, storage pools).
 const ModKVM = "kvm"
@@ -83,6 +86,7 @@ type KVMDomain struct {
 	GuestAgent   bool          `json:"guestAgent"`
 	Security     string        `json:"security"`
 	Snapshots    []KVMSnapshot `json:"snapshots,omitempty"`
+	Checkpoints  []KVMSnapshot `json:"checkpoints,omitempty"`
 }
 
 // KVMSnapshot is one libvirt snapshot of a domain (name, creation time, domain state when taken).
@@ -323,6 +327,32 @@ func parsePoolInfo(out string) map[string]string {
 
 var snapLineRE = regexp.MustCompile(`^\s*(.+?)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})\s+(\S+)\s*$`)
 
+var checkpointLineRE = regexp.MustCompile(`^\s*(.+?)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})\s*$`)
+
+// maxCheckpoints keeps the newest checkpoints of a domain (a daily backup chain can be long).
+const maxCheckpoints = 30
+
+// parseCheckpointList parses the table of `virsh checkpoint-list <domain>` (name, creation time), newest kept.
+func parseCheckpointList(out string) []KVMSnapshot {
+	var r []KVMSnapshot
+	for _, line := range strings.Split(out, "\n") {
+		m := checkpointLineRE.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		created := ""
+		if t, err := time.Parse("2006-01-02 15:04:05 -0700", m[2]); err == nil {
+			created = t.UTC().Format(time.RFC3339)
+		}
+		r = append(r, KVMSnapshot{Name: trunc(strings.TrimSpace(m[1]), 200), CreatedAt: created})
+	}
+	sort.SliceStable(r, func(i, j int) bool { return r[i].CreatedAt < r[j].CreatedAt })
+	if len(r) > maxCheckpoints {
+		r = r[len(r)-maxCheckpoints:]
+	}
+	return r
+}
+
 // parseSnapshotList parses the table of `virsh snapshot-list <domain>` (name, creation time, state).
 func parseSnapshotList(out string) []KVMSnapshot {
 	var r []KVMSnapshot
@@ -394,6 +424,9 @@ func (c *Collector) kvmDomains(ctx context.Context) ([]KVMDomain, error) {
 		}
 		if o, err := c.virsh(ctx, "snapshot-list", name); err == nil {
 			d.Snapshots = parseSnapshotList(string(o))
+		}
+		if o, err := c.virsh(ctx, "checkpoint-list", name); err == nil {
+			d.Checkpoints = parseCheckpointList(string(o))
 		}
 		doms = append(doms, d)
 	}
@@ -508,6 +541,7 @@ type KVMVolume struct {
 	AllocatedBytes int64  `json:"allocatedBytes"`
 	Backing        string `json:"backing,omitempty"`
 	ModifiedAt     string `json:"modifiedAt"`
+	Mode           string `json:"mode"` // permission bits, e.g. 0600
 }
 
 // KVMMetrics is one capacity sample of a KVM host.
@@ -568,7 +602,7 @@ func (c *Collector) kvmVolumes(pools []KVMPool) []KVMVolume {
 			if err != nil {
 				continue
 			}
-			v := KVMVolume{Pool: p.Name, Path: trunc(full, 500), Format: "raw", VirtualBytes: fi.Size(), AllocatedBytes: fileBlocksBytes(fi), ModifiedAt: fi.ModTime().UTC().Format(time.RFC3339)}
+			v := KVMVolume{Pool: p.Name, Path: trunc(full, 500), Format: "raw", VirtualBytes: fi.Size(), AllocatedBytes: fileBlocksBytes(fi), ModifiedAt: fi.ModTime().UTC().Format(time.RFC3339), Mode: fmt.Sprintf("%04o", fi.Mode().Perm())}
 			if v.AllocatedBytes < 0 {
 				v.AllocatedBytes = fi.Size()
 			}

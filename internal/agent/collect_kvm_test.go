@@ -296,3 +296,54 @@ func TestKVMVolumesSnapshotsAndFsUsage(t *testing.T) {
 		t.Fatalf("pool usage: %+v", p)
 	}
 }
+
+func TestParseCheckpointList(t *testing.T) {
+	out := ` Name              Creation Time
+-----------------------------------------------
+ virtnbdbackup.1   2026-12-19 02:00:03 +0100
+ virtnbdbackup.0   2026-12-18 02:00:01 +0100
+`
+	cp := parseCheckpointList(out)
+	if len(cp) != 2 || cp[0].Name != "virtnbdbackup.0" || cp[1].CreatedAt != "2026-12-19T01:00:03Z" {
+		t.Fatalf("checkpoints: %+v", cp)
+	}
+}
+
+func TestLibvirtHardeningFacts(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"/etc/libvirt/qemu.conf":     "# security_driver = \"selinux\"\nsecurity_driver = [ \"none\" ]\nuser = \"root\"\nvnc_listen = \"0.0.0.0\" # all\n",
+		"/etc/libvirt/libvirtd.conf": "listen_tcp = 1\nauth_tcp = \"none\"\nunix_sock_rw_perms = \"0777\"\n",
+		"/etc/group":                 "root:x:0:\nlibvirt:x:120:admin,backup\n",
+		"/etc/systemd/system/sockets.target.wants/libvirtd-tcp.socket": "",
+		"/var/lib/libvirt/images/ubuntu.iso":                           "iso",
+		"/var/lib/libvirt/images/vm.qcow2":                             "x",
+	})
+	if err := os.Chmod(filepath.Join(root, "var/lib/libvirt/images/vm.qcow2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Collector{Root: root, Exec: func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("no") }}
+	s := c.Collect(context.Background(), []string{ModHardening})
+	f := func(k string) string {
+		var x Fact
+		if err := json.Unmarshal(s.Modules[ModHardening][k], &x); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		return x.V
+	}
+	want := map[string]string{
+		"libvirt.present": "true", "libvirt.qemu.security_driver": "none", "libvirt.qemu.user": "root", "libvirt.qemu.vnc_listen": "0.0.0.0",
+		"libvirt.qemu.spice_listen": "-", "libvirt.daemon.listen_tcp": "1", "libvirt.daemon.auth_tcp": "none", "libvirt.daemon.unix_sock_rw_perms": "0777",
+		"libvirt.socket.tcp": "true", "libvirt.socket.tls": "false", "libvirt.images.worldReadable": "1", "libvirt.group.members": "admin,backup",
+	}
+	for k, v := range want {
+		if got := f(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	// without /etc/libvirt no libvirt facts
+	c2 := &Collector{Root: t.TempDir(), Exec: c.Exec}
+	if _, ok := c2.Collect(context.Background(), []string{ModHardening}).Modules[ModHardening]["libvirt.present"]; ok {
+		t.Fatal("libvirt facts on a host without libvirt")
+	}
+}

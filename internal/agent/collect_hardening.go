@@ -358,6 +358,11 @@ func (c *Collector) hardening(ctx context.Context, s *Snapshot) error {
 		put("audit.rules", strconv.Itoa(rules))
 	}
 
+	// KVM / libvirt (0.9.0, CONTIX ADR-289): configuration values only, never secrets
+	if c.exists("/etc/libvirt") {
+		c.libvirtFacts(put)
+	}
+
 	// login banner exposes the OS version?
 	if b, err := c.read("/etc/issue.net"); err == nil {
 		put("banner.osInfo", strconv.FormatBool(regexp.MustCompile(`\\[mrsv]|Ubuntu|Debian|Red Hat|CentOS|Rocky|Alma`).Match(b)))
@@ -372,4 +377,78 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// libvirtValue strips quotes and list brackets from a libvirt config value (`[ "apparmor" ]` → apparmor).
+func libvirtValue(v string) string {
+	if i := strings.Index(v, "#"); i >= 0 {
+		v = v[:i]
+	}
+	return strings.TrimSpace(strings.NewReplacer(`"`, "", "[", "", "]", "", " ", "").Replace(v))
+}
+
+var (
+	libvirtQemuKeys   = []string{"security_driver", "user", "group", "vnc_listen", "spice_listen", "vnc_tls", "dynamic_ownership"}
+	libvirtDaemonKeys = []string{"listen_tls", "listen_tcp", "auth_tcp", "auth_tls", "unix_sock_group", "unix_sock_ro_perms", "unix_sock_rw_perms", "auth_unix_rw"}
+)
+
+// libvirtFacts reads the hypervisor settings relevant to hardening ("-" = not set, libvirt default applies).
+func (c *Collector) libvirtFacts(put func(k, v string)) {
+	put("libvirt.present", "true")
+	qemu := map[string]string{}
+	if b, err := c.read("/etc/libvirt/qemu.conf"); err == nil {
+		qemu = keyValues(b, "=")
+	}
+	for _, k := range libvirtQemuKeys {
+		v := "-"
+		if x, ok := qemu[k]; ok {
+			v = libvirtValue(x)
+		}
+		put("libvirt.qemu."+k, v)
+	}
+	daemon := map[string]string{}
+	for _, f := range []string{"/etc/libvirt/libvirtd.conf", "/etc/libvirt/virtproxyd.conf"} {
+		if b, err := c.read(f); err == nil {
+			for k, v := range keyValues(b, "=") {
+				daemon[k] = v
+			}
+		}
+	}
+	for _, k := range libvirtDaemonKeys {
+		v := "-"
+		if x, ok := daemon[k]; ok {
+			v = libvirtValue(x)
+		}
+		put("libvirt.daemon."+k, v)
+	}
+	// TCP socket activation (modular daemons and libvirtd): listen_tcp is then ignored, auth_tcp still applies
+	tcp, tls := false, false
+	for _, u := range []string{"libvirtd-tcp.socket", "virtproxyd-tcp.socket"} {
+		tcp = tcp || c.exists("/etc/systemd/system/sockets.target.wants/"+u)
+	}
+	for _, u := range []string{"libvirtd-tls.socket", "virtproxyd-tls.socket"} {
+		tls = tls || c.exists("/etc/systemd/system/sockets.target.wants/"+u)
+	}
+	put("libvirt.socket.tcp", strconv.FormatBool(tcp))
+	put("libvirt.socket.tls", strconv.FormatBool(tls))
+	const images = "/var/lib/libvirt/images"
+	if fi, err := os.Stat(c.path(images)); err == nil {
+		put("libvirt.images.dir", fmt.Sprintf("%04o %d:%d", fi.Mode().Perm(), fileUID(fi), fileGID(fi)))
+		if ents, err := os.ReadDir(c.path(images)); err == nil {
+			n := 0
+			for _, e := range ents {
+				if i, err := e.Info(); err == nil && i.Mode().IsRegular() && i.Mode().Perm()&0o004 != 0 && !strings.EqualFold(filepath.Ext(e.Name()), ".iso") {
+					n++
+				}
+			}
+			put("libvirt.images.worldReadable", strconv.Itoa(n))
+		}
+	}
+	if b, err := c.read("/etc/group"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if f := strings.Split(l, ":"); len(f) == 4 && f[0] == "libvirt" {
+				put("libvirt.group.members", f[3])
+			}
+		}
+	}
 }
