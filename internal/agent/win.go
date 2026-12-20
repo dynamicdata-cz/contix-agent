@@ -167,8 +167,8 @@ func (c *Collector) collectWindows(ctx context.Context, modules []string) *Snaps
 			for k, v := range winFacts(w, us, svcs) {
 				s.put(ModHardening, k, Fact{V: v})
 			}
-		case ModContainers, ModImages, ModEngine, ModSSHD:
-			// no container engine / sshd -T on Windows: an empty module, not an error
+		case ModContainers, ModImages, ModEngine, ModSSHD, ModKVM:
+			// no container engine / sshd -T / libvirt on Windows: an empty module, not an error
 		default:
 			err = errors.New("unknown module")
 		}

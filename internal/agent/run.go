@@ -24,9 +24,9 @@ import (
 	"github.com/dynamicdata-cz/contix-agent/internal/spool"
 )
 
-// Schedule of the agent (ADR-177): hello every 15 min, change check every 5 min, full snapshot daily.
+// Schedule of the agent (ADR-177): hello every 5 min (0.7.0: carries KVM capacity metrics, ADR-286), change check every 5 min, full snapshot daily.
 const (
-	helloEvery     = 15 * time.Minute
+	helloEvery     = 5 * time.Minute
 	checkEvery     = 5 * time.Minute
 	snapshotEvery  = 24 * time.Hour
 	outboxMaxBytes = 256 << 20
@@ -110,10 +110,22 @@ func (a *Agent) hello(s *Snapshot) error {
 		mods[m] = "error: " + e
 	}
 	files, bytes := a.outbox.Stats()
-	return a.emit(protocol.KindHello, map[string]any{
+	p := map[string]any{
 		"version": a.version, "hostname": s.Host.Hostname, "os": s.Host.OS, "kernel": s.Host.Kernel,
 		"uptimeSeconds": s.Host.Uptime, "modules": mods, "outboxFiles": files, "outboxBytes": bytes,
-	})
+	}
+	// KVM capacity sample (0.7.0): in hello, not a new message kind – an older CONTIX ignores the field
+	// instead of rejecting the message (and stopping the acknowledgements of this agent).
+	if a.coll != nil && a.coll.Win == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		if km, err := a.coll.CollectKVMMetrics(ctx); err == nil && km != nil {
+			p["kvm"] = km
+		} else if err != nil {
+			p["kvmError"] = trunc(err.Error(), 300)
+		}
+		cancel()
+	}
+	return a.emit(protocol.KindHello, p)
 }
 
 // CollectAndEmit collects the host state and emits a full snapshot (full=true) or the changes

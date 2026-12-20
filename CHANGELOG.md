@@ -1,5 +1,15 @@
 # Změny
 
+## 0.7.0
+
+- **KVM / libvirt** (CONTIX ADR-286, modul Virtualizace a kapacita): na hostiteli s libvirtem agent čte přes
+  `virsh -r` (spojení jen pro čtení, bez práv roota) hardware hostitele, konfiguraci VM (vCPU, paměť, MAC adresy,
+  disky, konzole VNC/SPICE a kde naslouchají, QEMU guest agent, AppArmor/SELinux, autostart) a úložné pooly – modul `kvm`.
+  Agent žádný VM nespouští, nezastavuje ani nemění. Hostitel bez libvirtu má modul prázdný.
+- **Kapacitní metriky ve zprávě hello:** paměť a swap hostitele, zátěž, KSM; u každého VM stav, čas CPU, paměť
+  (balloon, RSS, volná paměť hosta, swap) a obsazení disků; obsazení poolů. Metriky se neporovnávají jako změny.
+  Hello chodí **každých 5 minut** (dřív 15). Nový druh zprávy záměrně nevznikl – starší CONTIX pole ignoruje.
+
 ## 0.6.0
 
 - **MAC adresy fyzických síťových rozhraní** v údajích o hostiteli (`host.macs`): na Linuxu rozhraní se zařízením

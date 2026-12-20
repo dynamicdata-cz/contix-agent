@@ -122,6 +122,8 @@ func (c *Collector) Collect(ctx context.Context, modules []string) *Snapshot {
 			err = c.sshd(ctx, s)
 		case ModHardening:
 			err = c.hardening(ctx, s)
+		case ModKVM:
+			err = c.kvm(ctx, s)
 		default:
 			err = fmt.Errorf("unknown module")
 		}

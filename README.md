@@ -118,6 +118,7 @@ Co agent čte (jen čtení, `sudo contix-agent agent collect` ukáže přesně t
 | image, kontejnerový engine (0.3) | API enginu, `/etc/docker/daemon.json`, unit `docker.service` | – (jen vybraná nastavení: icc, userns, no-new-privileges, TCP soket, TLS, skupina docker) |
 | aktualizace (0.3) | `apt-get -s upgrade` / `dnf -C list --upgrades`, `/run/reboot-required` – nejvýš jednou za hodinu, bez obnovy cache | – |
 | SSH server (0.3) | `sshd -T` (vybraná nastavení vč. šifer, MAC a výměny klíčů) | cesty a obsah klíčů hostitele |
+| KVM / libvirt (0.7) | `virsh -r` (spojení s libvirtem jen pro čtení): `nodeinfo`, `list`, `dumpxml`, `domstats`, `pool-list`, `pool-info`, `pool-dumpxml`; `/proc/meminfo`, `/proc/loadavg`, KSM. Konfigurace VM v modulu `kvm`, kapacitní metriky ve zprávě hello (každých 5 min) | hesla konzolí (`dumpxml` bez `--security-info`), obsah disků |
 | hardening (0.3) | `/proc/sys` (sysctl), `/proc/1/mountinfo`, práva citlivých souborů, AppArmor / SELinux, `login.defs`, pwquality, PAM, sudoers, modprobe, coredump, journald, rsyslog, pravidla auditd, heslo GRUBu | obsah souborů, hashe hesel, heslo GRUBu – posílají se jen hodnoty nastavení, práva a jména (např. účty bez hesla, pravidla sudo bez hesla) |
 
 Agent posílá jen zjištěné hodnoty; jejich vyhodnocení (vlastní katalog kontrol CONTIX s vazbou na ANSSI BP-028, DISA STIG a vyhlášku 409/410) a vysvětlení dělá CONTIX,

@@ -25,11 +25,12 @@ const (
 	ModSystem     = "system"
 	ModSSHD       = "sshd"
 	ModHardening  = "hardening"
+	// 0.7.0: KVM/libvirt inventory (ModKVM, collect_kvm.go)
 )
 
 // AllModules is the default set collected by the agent.
 var AllModules = []string{ModPorts, ModServices, ModPackages, ModAccounts, ModSSHKeys, ModFirewall, ModScheduled,
-	ModContainers, ModImages, ModEngine, ModSystem, ModSSHD, ModHardening}
+	ModContainers, ModImages, ModEngine, ModSystem, ModSSHD, ModHardening, ModKVM}
 
 // HostInfo identifies the host (sent in snapshots and hello messages).
 type HostInfo struct {
