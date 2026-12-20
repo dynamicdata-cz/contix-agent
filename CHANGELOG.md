@@ -1,5 +1,14 @@
 # Změny
 
+## 0.10.0
+
+- `packaging/install-concentrator.sh --ca-fingerprint <sha256>` (CONTIX v1.216): u CONTIXu s interní CA skript
+  stáhne kořenový certifikát z `<url>/.well-known/contix-ca.pem`, ověří jeho otisk SHA-256 (CONTIX ho ukazuje
+  u registračního kódu koncentrátoru; dvojtečky a velikost písmen nevadí) a nainstaluje ho mezi důvěryhodné
+  certifikáty. Nesouhlasí-li otisk, skončí s chybou a nic neinstaluje. Ruční kopírování certifikátu odpadá.
+- Bez `--code` se skript na registrační kód zeptá (bez zobrazení); kód tak nezůstane v historii příkazů ani ve výpisu.
+- Program koncentrátoru a agenta se proti 0.9.0 nemění.
+
 ## 0.9.0
 
 - **Pokrytí VM zálohami** (CONTIX v1.213): u každého VM seznam checkpointů libvirtu (`virsh -r checkpoint-list`:

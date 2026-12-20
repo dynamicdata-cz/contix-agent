@@ -48,12 +48,15 @@ Fáze 1: protokol v1 (podpisy RFC 8785 + Ed25519) a **koncentrátor**. Fáze 2: 
    a složku `packaging/` a spusťte:
 
    ```sh
-   sudo sh packaging/install-concentrator.sh --url https://contix.firma.cz --code ctxr_… --binary ./contix-agent
+   sudo sh packaging/install-concentrator.sh --url https://contix.firma.cz --binary ./contix-agent
    ```
 
-   Skript vytvoří uživatele `contix-agent`, službu `contix-concentrator` (bez práv roota, zápis jen do
+   Skript se na registrační kód zeptá (nezobrazí se a nezůstane v historii příkazů); `--code ctxr_…` jde zadat
+   i přímo. Vytvoří uživatele `contix-agent`, službu `contix-concentrator` (bez práv roota, zápis jen do
    `/var/lib/contix-agent`), zaregistruje koncentrátor a spustí ho. Certifikát CONTIXu musí být pro server
-   důvěryhodný (interní CA → `/usr/local/share/ca-certificates/` + `update-ca-certificates`).
+   důvěryhodný. **CONTIX s interní CA** (od 0.10): přidejte `--ca-fingerprint <sha256>` – otisk ukáže CONTIX
+   u registračního kódu. Skript stáhne kořenový certifikát z `<url>/.well-known/contix-ca.pem`, ověří jeho otisk
+   a nainstaluje ho (`/usr/local/share/ca-certificates/contix-ca.crt`); nesouhlasí-li otisk, skončí bez instalace.
 3. Agentům povolte port **8443/tcp**. Token pro agenty:
    `sudo -u contix-agent contix-agent concentrator token --state-dir /var/lib/contix-agent/concentrator --uses 10`
 
